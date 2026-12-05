@@ -66,14 +66,24 @@ class TarpitStream:
         self._add_request(method, url)
         stream = self._stream()
 
-        assistant_response = self._stream_response(stream, file=file)
+        try:
+            assistant_response = self._stream_response(stream, file=file)
+        except ollama._types.ResponseError as e:
+            print(f"\n[OLLAMA ERROR] (model={self.model}) {e}\n")
+            assistant_response = str(e)
 
         self._add_response(assistant_response)
 
     def send_http(self, method, url, wfile):
         """Send a request to the Ollama AI model and stream the response to an HTTP client."""
         self._add_request(method, url)
-        assistant_response = self._stream_http_response(wfile)
+
+        try:
+            assistant_response = self._stream_http_response(wfile)
+        except ollama._types.ResponseError as e:
+            print(f"127.0.0.1 - - [OLLAMA ERROR] (model={self.model}) {e}")
+            assistant_response = str(e)
+
         self._add_response(assistant_response)
 
     def clear(self):
