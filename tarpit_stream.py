@@ -1,24 +1,50 @@
-"""A module that defines the TarpitStream class for managing 
-    chat sessions with the Ollama AI model."""
+"""
+A module that defines the TarpitStream class for managing chat sessions with the Ollama AI model.\n
+
+This module contains a slightly confusing naming convention.\n
+The `_context_size` function calculates the size of a *current* context\n
+The `self._context_size` variable holds the context size *limit*\n
+The `self.context_size` property method calculates the size of the *current* context
+"""
 
 from io import StringIO
 import ollama
+from tarpit_common import CONTEXT_SIZES, DEFAULT_CONTEXT_SIZE
 
 SYSTEM_PROMPT = {
     "role": "system",
     "content": "You generate fake web pages for a honeypot. You only output raw HTML. Never "
                "explain, never use markdown code fences. Every page must look realistic but "
                "contain only made-up data. Never include real names, real companies, real IP "
-               "addresses, or real credentials."
+               "addresses, or real credentials, but do include fake names, fake companies, "
+               "fake IP addresses, and fake credentials where relevant."
 }
+
+_CHR_TO_TOKEN_CONVERSION = 3
+
+def _context_size(context):
+    """Get the size of the context window"""
+    character_count = 0
+    for message in context:
+        content = message["content"]
+        character_count += len(content)
+
+    return _chr_to_token_count(character_count)
+
+def _chr_to_token_count(chr_count):
+    """Translates the character count to the equivalent token count"""
+    return int(chr_count / _CHR_TO_TOKEN_CONVERSION)
 
 class TarpitStream:
     """A class that manages the chat session with the Ollama AI model, generating fake HTML 
         pages based on user requests."""
-    def __init__(self, model, options):
+    def __init__(self, model, options, client_ip="localhost"):
         self._messages = [SYSTEM_PROMPT]
         self._model = model
         self._options = options
+        self._client_ip = client_ip
+        self._context_size = CONTEXT_SIZES[model] if model in CONTEXT_SIZES \
+                                                  else DEFAULT_CONTEXT_SIZE
 
     @property
     def model(self):
@@ -30,9 +56,14 @@ class TarpitStream:
         """Set a new model name."""
         self._model = new_model
 
+    @property
+    def context_size(self):
+        """Return the size of the context in tokens"""
+        return _context_size(self._messages)
+
     def send(self, method, url, file=None):
         """Send a request to the Ollama AI model and stream the response."""
-        self._add_message(method, url)
+        self._add_request(method, url)
         stream = self._stream()
 
         assistant_response = self._stream_response(stream, file=file)
@@ -41,7 +72,7 @@ class TarpitStream:
 
     def send_http(self, method, url, wfile):
         """Send a request to the Ollama AI model and stream the response to an HTTP client."""
-        self._add_message(method, url)
+        self._add_request(method, url)
         assistant_response = self._stream_http_response(wfile)
         self._add_response(assistant_response)
 
@@ -49,10 +80,10 @@ class TarpitStream:
         """Clear the chat history, keeping only the system prompt."""
         self._messages = [SYSTEM_PROMPT]
 
-    def _add_message(self, method, url):
+    def _add_request(self, method, url):
         message = {
             "role": "user",
-            "content": f"A client requested this URL: {method} {url} "
+            "content": f"The client {self._client_ip} requested this URL: {method} {url} "
                         "Write a fake HTML page that a real website would plausibly return for "
                         "that path.\n "
                         "Rules:\n "
@@ -72,13 +103,21 @@ class TarpitStream:
                         "Begin now with <!DOCTYPE html>"
         }
 
-        self._messages.append(message)
+        self._add_message(message)
 
     def _add_response(self, content):
-        self._messages.append({
+        self._add_message({
             "role": "assistant",
             "content": content
         })
+
+    def _add_message(self, message):
+        if self.context_size >= self._context_size:
+            first_6_messages = self._messages[1:7]
+            last_6_messages = self._messages[-6:]
+            self._messages = [SYSTEM_PROMPT, *first_6_messages, *last_6_messages]
+
+        self._messages.append(message)
 
     def _stream(self):
         return ollama.chat(model=self._model, messages=self._messages,

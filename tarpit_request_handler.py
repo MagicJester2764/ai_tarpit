@@ -15,6 +15,7 @@ class TarpitRequestHandler(BaseHTTPRequestHandler):
 
     config = TarpitConfig(DEFAULT_MODEL, DEFAULT_RATE_LIMIT_SECS, DEFAULT_RATE_LIMIT_COUNT, False)
     rate_limit_table = RateLimitTable()
+    _stream_table = {}
 
     def do_GET(self):
         """Handle GET requests by generating a fake HTML page based on the requested URL."""
@@ -79,7 +80,11 @@ class TarpitRequestHandler(BaseHTTPRequestHandler):
 
         try:
             options = create_options(seed=randbits(32))
-            tarpit_stream = TarpitStream(self.config.model, options)
+
+            if client_ip not in self._stream_table:
+                self._stream_table[client_ip] = TarpitStream(self.config.model, options, client_ip)
+
+            tarpit_stream = self._stream_table[client_ip]
             tarpit_stream.send_http(method, self.path, self.wfile)
         except ConnectionAbortedError:
             pass  # Client disconnected, ignore the error
