@@ -1,0 +1,5 @@
+__pycache__/tarpit_stream.cpython-312.pyc
+__pycache__/tarpit_request_handler.cpython-312.pyc
+__pycache__/tarpit_common.cpython-312.pyc
+tarpit_httpd.log
+httpd.log
