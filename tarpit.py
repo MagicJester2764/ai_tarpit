@@ -55,11 +55,11 @@ def run_http_server(host="localhost", port=4200, model=DEFAULT_MODEL,
         return
 
     server_address = (host, port)
-    TarpitRequestHandler.reset_rate_limit_table()
-    TarpitRequestHandler.set_model(model)
-    TarpitRequestHandler.set_rate_limit_secs(rate_limit_secs)
-    TarpitRequestHandler.set_rate_limit_count(rate_limit_count)
-    TarpitRequestHandler.set_debug_mode(debug_mode)
+    TarpitRequestHandler.rate_limit_table.reset()
+    TarpitRequestHandler.config.model = model
+    TarpitRequestHandler.config.rate_limit_secs = rate_limit_secs
+    TarpitRequestHandler.config.rate_limit_count = rate_limit_count
+    TarpitRequestHandler.config.debug_mode = debug_mode
     httpd = HTTPServer(server_address, TarpitRequestHandler)
     print(f"Starting HTTP server on {host}:{port} with model {shorten_model_name(model)}...")
     httpd.serve_forever()
@@ -119,26 +119,26 @@ def run_chat_loop():
                 continue
 
             if cmd == "getratelimitsecs":
-                print(f"Current rate limit: {TarpitRequestHandler.rate_limit_secs()} seconds")
+                print(f"Current rate limit: {TarpitRequestHandler.config.rate_limit_secs} seconds")
                 continue
 
             if cmd == "setratelimitsecs":
                 try:
                     new_rate_limit = int(input("Enter new rate limit in seconds: ").strip())
-                    TarpitRequestHandler.set_rate_limit_secs(new_rate_limit)
+                    TarpitRequestHandler.config.rate_limit_secs = new_rate_limit
                     print(f"Rate limit changed to: {new_rate_limit} seconds")
                 except ValueError:
                     print("Invalid input. Please enter a valid integer for the rate limit.")
                 continue
 
             if cmd == "getratelimitcount":
-                print(f"Current rate limit count: {TarpitRequestHandler.rate_limit_count()}")
+                print(f"Current rate limit count: {TarpitRequestHandler.config.rate_limit_count}")
                 continue
 
             if cmd == "setratelimitcount":
                 try:
                     new_rate_limit_count = int(input("Enter new rate limit count: ").strip())
-                    TarpitRequestHandler.set_rate_limit_count(new_rate_limit_count)
+                    TarpitRequestHandler.config.rate_limit_count = new_rate_limit_count
                     print(f"Rate limit count changed to: {new_rate_limit_count}")
                 except ValueError:
                     print("Invalid input. Please enter a valid integer for the rate limit count.")
@@ -162,22 +162,22 @@ def run_chat_loop():
                     print("HTTP server is already running (run /httpdstop).")
                     continue
                 _SWITCH_STATE["model"] = tarpit_stream.model
-                _SWITCH_STATE["rate_limit_secs"] = TarpitRequestHandler.rate_limit_secs()
-                _SWITCH_STATE["rate_limit_count"] = TarpitRequestHandler.rate_limit_count()
-                _SWITCH_STATE["debug_mode"] = TarpitRequestHandler.debug_mode()
+                _SWITCH_STATE["rate_limit_secs"] = TarpitRequestHandler.config.rate_limit_secs
+                _SWITCH_STATE["rate_limit_count"] = TarpitRequestHandler.config.rate_limit_count
+                _SWITCH_STATE["debug_mode"] = TarpitRequestHandler.config.debug_mode
                 return STATUS_SWITCH_TO_HTTP
 
             if cmd == "httpdstart":
                 if httpd_process is not None and httpd_process.is_alive():
                     print("HTTP server is already running.")
                     continue
-                debug_mode = TarpitRequestHandler.debug_mode()
+                debug_mode = TarpitRequestHandler.config.debug_mode
                 httpd_process = multiprocessing.Process(
                     target=run_http_server,
                     kwargs={
                         "model": tarpit_stream.model,
-                        "rate_limit_secs": TarpitRequestHandler.rate_limit_secs(),
-                        "rate_limit_count": TarpitRequestHandler.rate_limit_count(),
+                        "rate_limit_secs": TarpitRequestHandler.config.rate_limit_secs,
+                        "rate_limit_count": TarpitRequestHandler.config.rate_limit_count,
                         "log_filepath": log_filepath,
                         "debug_mode": debug_mode
                     },
@@ -202,7 +202,7 @@ def run_chat_loop():
             if cmd == "httpdstatus":
                 running = httpd_process is not None and httpd_process.is_alive()
                 print(f"HTTP server is {'running' if running else 'stopped'}.")
-                if running and TarpitRequestHandler.debug_mode():
+                if running and TarpitRequestHandler.config.debug_mode:
                     print("HTTP server: Debug mode enabled")
                 continue
 
@@ -235,13 +235,13 @@ def run_chat_loop():
                 continue
 
             if cmd == "getdebug":
-                debug_mode = TarpitRequestHandler.debug_mode()
+                debug_mode = TarpitRequestHandler.config.debug_mode
                 print(f"Debug mode is {'on' if debug_mode else 'off'}")
                 continue
 
             if cmd == "setdebug":
-                debug_mode = not TarpitRequestHandler.debug_mode()
-                TarpitRequestHandler.set_debug_mode(debug_mode)
+                debug_mode = not TarpitRequestHandler.config.debug_mode
+                TarpitRequestHandler.config.debug_mode = debug_mode
                 print(f"Debug mode is now {'on' if debug_mode else 'off'}")
                 continue
 
