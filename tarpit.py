@@ -8,6 +8,7 @@ import os
 from secrets import randbits
 import subprocess
 import sys
+from tarpit_config import TarpitConfig
 from tarpit_common import DEFAULT_LOG_FILEPATH, DEFAULT_MODEL, DEFAULT_RATE_LIMIT_COUNT, \
                           DEFAULT_RATE_LIMIT_SECS, VERSION, MODELS, \
                           create_options, shorten_model_name
@@ -18,12 +19,7 @@ STATUS_SUCCESS = 0
 STATUS_FAILURE = 1
 STATUS_SWITCH_TO_HTTP = 1001
 
-_SWITCH_STATE = {
-    "model": None,
-    "rate_limit_secs": None,
-    "rate_limit_count": None,
-    "debug_mode": None
-}
+_SWITCH_STATE = TarpitConfig(None, None, None, None)
 
 def _clear_screen():
     """Clear the terminal screen."""
@@ -161,10 +157,10 @@ def run_chat_loop():
                 if httpd_process is not None and httpd_process.is_alive():
                     print("HTTP server is already running (run /httpdstop).")
                     continue
-                _SWITCH_STATE["model"] = tarpit_stream.model
-                _SWITCH_STATE["rate_limit_secs"] = TarpitRequestHandler.config.rate_limit_secs
-                _SWITCH_STATE["rate_limit_count"] = TarpitRequestHandler.config.rate_limit_count
-                _SWITCH_STATE["debug_mode"] = TarpitRequestHandler.config.debug_mode
+                _SWITCH_STATE.model = tarpit_stream.model
+                _SWITCH_STATE.rate_limit_secs = TarpitRequestHandler.config.rate_limit_secs
+                _SWITCH_STATE.rate_limit_count = TarpitRequestHandler.config.rate_limit_count
+                _SWITCH_STATE.debug_mode = TarpitRequestHandler.config.debug_mode
                 return STATUS_SWITCH_TO_HTTP
 
             if cmd == "httpdstart":
@@ -266,10 +262,10 @@ def main():
         while True:
             if run_chat_loop() == STATUS_SWITCH_TO_HTTP:
                 try:
-                    run_http_server(model=_SWITCH_STATE["model"],
-                                    rate_limit_secs=_SWITCH_STATE["rate_limit_secs"],
-                                    rate_limit_count=_SWITCH_STATE["rate_limit_count"],
-                                    debug_mode=_SWITCH_STATE["debug_mode"])
+                    run_http_server(model=_SWITCH_STATE.model,
+                                    rate_limit_secs=_SWITCH_STATE.rate_limit_secs,
+                                    rate_limit_count=_SWITCH_STATE.rate_limit_count,
+                                    debug_mode=_SWITCH_STATE.debug_mode)
                 except KeyboardInterrupt:
                     continue
             break
